@@ -223,7 +223,7 @@ int sithComm_SendMsgToPlayer(SithMessage *pMessage, int idTo, int outstream, int
                 }
                 idx = idx_;
             }
-            // Fixed: sithComm_idk2 is the number of slots in use. It went up
+            // Altered (from tristamus/OpenJKDF2 c8b27d6e): sithComm_idk2 is the number of slots in use. It went up
             // on every send, also one that replaced a waiting message, and
             // down twice when an expired slot was reused above.
             if ( !sithComm_MsgTmpBuf[idx_].netMsg.msgId )
@@ -510,13 +510,13 @@ void sithComm_ClearMsgTmpBuf()
 int sithComm_cogMsg_Reset(SithMessage *msg)
 {
     int v1; // edi
-    char playerIdx; // al
-    
+    int playerIdx; // al
+
     int foundIdx;
 
     NETMSG_IN_START(msg);
 
-    // Fixed: read unsigned, as msgId is. Read signed, ids from 0x8000 up
+    // Altered (from tristamus/OpenJKDF2 c8b27d6e): read unsigned, as msgId is. Read signed, ids from 0x8000 up
     // never matched and were resent until they expired.
     v1 = NETMSG_POPU16();
     playerIdx = sithPlayer_GetPlayerNum(msg->netMsg.idx);
@@ -529,6 +529,11 @@ int sithComm_cogMsg_Reset(SithMessage *msg)
     // count off) an empty slot.
     if ( !v1 )
         return 1;
+    // Added: an ack from a player no longer in the table (one who left before
+    // it arrived) is from no recipient. Shifting by its index, -1, cleared
+    // index 31's bit instead.
+    if ( playerIdx < 0 || playerIdx >= 32 )
+        return 1;
     for (foundIdx = 0; foundIdx < 32; foundIdx++)
     {
         if (sithComm_MsgTmpBuf[foundIdx].netMsg.msgId == v1 )
@@ -537,7 +542,7 @@ int sithComm_cogMsg_Reset(SithMessage *msg)
 
     if ( foundIdx != 32 )
     {
-        sithComm_MsgTmpBuf[foundIdx].netMsg.field_14 &= ~(1 << playerIdx);
+        sithComm_MsgTmpBuf[foundIdx].netMsg.field_14 &= ~(1u << playerIdx);
         if (!sithComm_MsgTmpBuf[foundIdx].netMsg.field_14)
         {
             _memset(&sithComm_MsgTmpBuf[foundIdx], 0, sizeof(SithMessage));
