@@ -29,6 +29,9 @@
 #ifdef PLATFORM_DPLAY
 #include "Platform/Networking/Hits/stdComm_Hits.h" // Added: Hit what you see
 #endif
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+#include "Main/jkPlaylist.h" // Added: a web lobby host's playlist
+#endif
 
 const char* jkDSS_aKyTeamModels[5] = {
     "ky.3do",
@@ -1158,6 +1161,30 @@ int jkDSS_ProcessEndLevel(SithMessage *msg)
 
     NETMSG_IN_START(msg);
     int arg0 = NETMSG_POPS32();
+
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    // Added (from tristamus/OpenJKDF2 9938168d): a web lobby host's playlist
+    // names the next level, episode and all, after the episode's level number.
+    // The message comes three times; the first names it.
+    if ( NETMSG_IN_LEFT(msg) >= 6 + JKPLAYLIST_GOB_LEN + JKPLAYLIST_JKL_LEN && NETMSG_POPU8() == 1 && !jkPlaylist_next.bNamed )
+    {
+        jkPlaylistNext next;
+        memset(&next, 0, sizeof(next));
+        next.bEnd = NETMSG_POPU8();
+        next.idx = NETMSG_POPU8();
+        next.count = NETMSG_POPU8();
+        next.bLoop = NETMSG_POPU8();
+        NETMSG_POPU8();
+        NETMSG_POPSTR(next.gob, JKPLAYLIST_GOB_LEN);
+        NETMSG_POPSTR(next.jkl, JKPLAYLIST_JKL_LEN);
+        if ( NETMSG_IN_LEFT(msg) >= (intptr_t)(JKPLAYLIST_TITLE_LEN * sizeof(char16_t)) )
+        {
+            NETMSG_POPWSTR(next.title, JKPLAYLIST_TITLE_LEN);
+        }
+        if ( next.bEnd || (next.gob[0] && next.jkl[0]) )
+            jkPlaylist_Named(&next);
+    }
+#endif
 
     jkEpisode_EndLevel(&jkEpisode_mLoad, arg0);
     sithMulti_QuitGame(sithTime_g_msecGameTime + 10000, 1);

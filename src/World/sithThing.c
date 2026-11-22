@@ -40,6 +40,7 @@
 #include "jk.h"
 #ifdef PLATFORM_DPLAY
 #include "Platform/Networking/Hits/stdComm_Hits.h" // Added: Hit what you see
+#include "Platform/Networking/DPlay/stdComm_dplay.h" // Added: stdComm_DPlay_IsWebLobby
 #endif
 
 #define NUM_THING_PARAMS (74) // JK is 72
@@ -1507,6 +1508,77 @@ void sithThing_DetachAttachedThings(SithThing* pThing)
 //sithThing_IsAttachFlagsAnd6
 //sithThing_LotsOfFreeing
 
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+// Added (from tristamus/OpenJKDF2 0381a87e): shared starting places, as the
+// browser build's games on the web lobby have them (netcode 1 and up). A level
+// seats as many players as it has player things, its starting places
+// (sithPlayer_PlacePlayers). In a web lobby game the level gets a copy of one of
+// its starting places for each player slot past them, after the level's own
+// things and taking its starting places in turn, so it seats up to the host's
+// limit. Every player's game makes the same copies in the same places as it
+// loads the level, so they're the same things to all of them (guid = idx).
+// Builds that make none can't play such a match (JKWEB_NETCODE). Not on
+// DirectPlay or the Imperial Network Protocol.
+
+// How many more things the level being loaded needs room for: one for each
+// player slot, or none.
+static int sithThing_SharedStartsRoom(SithWorld *pWorld)
+{
+    if ( pWorld != sithWorld_g_pCurrentWorld || (pWorld->level_type_maybe & 1) != 0 )
+        return 0;
+    if ( !sithNet_isMulti || !stdComm_DPlay_IsWebLobby() )
+        return 0;
+    return JKPLAYER_NUM_INFOS;
+}
+
+// The copies, in the free things from idx `from` on: the level's starting
+// places are the player things before it, in the order
+// sithPlayer_PlacePlayers seats players at them.
+static void sithThing_AddSharedStarts(SithWorld *pWorld, int from)
+{
+    SithThing* aStarts[JKPLAYER_NUM_INFOS];
+    SithThing* pStart;
+    SithThing* pThing;
+    int numStarts = 0;
+    int numCopies = 0;
+    int idx = from;
+
+    for (int i = 0; i < from && numStarts < JKPLAYER_NUM_INFOS; i++)
+    {
+        if ( pWorld->aThings[i].type == SITH_THING_PLAYER )
+            aStarts[numStarts++] = &pWorld->aThings[i];
+    }
+    if ( !numStarts || numStarts >= JKPLAYER_NUM_INFOS )
+        return;
+
+    while ( numStarts + numCopies < JKPLAYER_NUM_INFOS )
+    {
+        while ( idx < pWorld->numThingsLoaded && pWorld->aThings[idx].type != SITH_THING_FREE )
+            idx++;
+        if ( idx >= pWorld->numThingsLoaded )
+            break;
+
+        // As the level's own are loaded, from the same template, at the same
+        // place, with the same thing flags.
+        pStart = aStarts[numCopies % numStarts];
+        pThing = &pWorld->aThings[idx];
+        sithThing_SetThingBasedOn(pThing, pStart->pTemplate);
+        sithThing_SetPositionAndOrient(pThing, &pStart->position, &pStart->orient);
+        sithThing_EnterSector(pThing, pStart->sector, 1, 1);
+        sithThing_Initialize(pThing);
+        pThing->signature = sithThing_bInitted2++;
+        pThing->guid = pThing->idx;
+        pThing->flags = pStart->flags;
+#ifdef SITH_DEBUG_STRUCT_NAMES
+        stdString_SafeStrCopy(pThing->aName, pStart->aName, 0x20);
+#endif
+        numCopies++;
+    }
+    stdPlatform_Printf("OpenJKDF2: The level has %d starting places; %d players share them.\n",
+                       numStarts, numCopies);
+}
+#endif
+
 // MOTS altered
 int sithThing_ReadStaticThingsListText(SithWorld *pWorld, int bSkip)
 {
@@ -1563,6 +1635,12 @@ int sithThing_ReadStaticThingsListText(SithWorld *pWorld, int bSkip)
     if ( _strcmp(stdConffile_g_entry.aArgs[1].value, "things") )
         return 0;
     v10 = _atoi(stdConffile_g_entry.aArgs[2].value);
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    // Added: room for the shared starting places (sithThing_AddSharedStarts)
+    int numLevelThings = v10;
+    int numSharedRoom = v10 > 0 ? sithThing_SharedStartsRoom(pWorld) : 0;
+    v10 += numSharedRoom;
+#endif
     { TWL_EXTRAM_SUGGEST(pSithHS); // Added: word-safe struct (audited); slow-but-loads on NDS
     paThings = (SithThing *)SITH_ALLOC(sizeof(SithThing) * v10);
     TWL_EXTRAM_RESTORE(pSithHS); }
@@ -1653,6 +1731,10 @@ int sithThing_ReadStaticThingsListText(SithWorld *pWorld, int bSkip)
             }
         }
     }
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    if ( numSharedRoom )
+        sithThing_AddSharedStarts(sithWorld_g_pCurrentWorld, numLevelThings);
+#endif
     sithThing_LoadPostProcess();
     return 1;
 }

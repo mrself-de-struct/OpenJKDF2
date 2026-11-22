@@ -49,6 +49,9 @@
 #include "General/stdFnames.h"
 #if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
 static void jkMain_FollowHostMap(void); // Added: map rotation
+#include "Main/jkPlaylist.h" // Added (from tristamus/OpenJKDF2 9938168d): a web lobby host's playlist
+static int jkMain_FollowPlaylist(void); // Added: the next level of a web lobby host's playlist
+static char16_t jkMain_wPlaylistError[256]; // Added: why this game can't go on to it
 static char jkMain_aMissingMap[128];  // Added: joiner: the host went on to a level we don't have
 #endif
 #include "Win95/stdDisplay.h"
@@ -574,8 +577,10 @@ void jkMain_GameplayShow(int a1, int a2)
         else
         {
 #if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
-            if ( jkSmack_gameMode == 2 )
-                jkMain_FollowHostMap(); // Added: a dedicated host's next level
+            // Added: the next level of a web lobby host's playlist, or a dedicated
+            // host's next level
+            if ( jkSmack_gameMode == 2 && !jkMain_FollowPlaylist() )
+                jkMain_FollowHostMap();
 #endif
             jkGui_copies_string(jkMain_aLevelJklFname);
             jkGuiTitle_ShowLoading(jkMain_aLevelJklFname, 0);
@@ -603,6 +608,12 @@ void jkMain_GameplayShow(int a1, int a2)
 #ifdef JKM_DSS
             jkPlayer_SetAmmoMaximums(jkPlayer_personality);
 #endif
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+            // Added: not the level by that name in the episode we still have
+            if ( jkMain_wPlaylistError[0] )
+                v3 = 0;
+            else
+#endif
             v3 = sithOpenMulti(jkMain_aLevelJklFname);
         }
 
@@ -626,8 +637,16 @@ void jkMain_GameplayShow(int a1, int a2)
             v6 = jkStrings_GetUniStringWithFallback("ERR_CANNOT_LOAD_LEVEL");
             v4 = jkStrings_GetUniStringWithFallback("ERROR");
 #if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+            // Added: a web lobby host's playlist went on to a level this game hasn't got
+            if ( jkMain_wPlaylistError[0] )
+            {
+                static char16_t wPlaylistMsg[256];
+                stdString_SafeWStrCopy(wPlaylistMsg, jkMain_wPlaylistError, 256);
+                v6 = wPlaylistMsg;
+                jkMain_wPlaylistError[0] = 0;
+            }
             // Added: the dedicated host went on to a level we don't have
-            if ( jkMain_aMissingMap[0] )
+            else if ( jkMain_aMissingMap[0] )
             {
                 static char16_t wMsg[256];
                 char aMsg[256];
@@ -1034,6 +1053,9 @@ int jkMain_loadFile2(char *pGobPath, char *pEpisodeName)
     _strncpy(jkMain_aLevelJklFname, pEpisodeName, 0x7Fu);
     jkMain_aLevelJklFname[127] = 0;
     jkSmack_gameMode = 2;
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    jkPlaylist_GameStarted(); // Added: nothing named by an earlier game's host
+#endif
     jkRes_LoadGob(pGobPath);
     if ( jkEpisode_mLoad.paEntries )
     {
@@ -1348,6 +1370,44 @@ static int jkMain_HostGoesOn(void)
 // named when it ended the level, if it did (only through the Imperial Network
 // Protocol, where description changes reach us), in its episode. Otherwise its own
 // pick stands: the same level, or the episode's next, as the host's.
+// Added (from tristamus/OpenJKDF2 9938168d): about to load the next level: the
+// one a web lobby host's playlist named as the last one ended (jkDSS_ProcessEndLevel),
+// in its episode. 0 if none was named. A joiner without its GOB gets
+// jkMain_wPlaylistError and doesn't load anything.
+static int jkMain_FollowPlaylist(void)
+{
+    char aGob[JKPLAYLIST_GOB_LEN], aJkl[JKPLAYLIST_JKL_LEN];
+    char16_t wTitle[JKPLAYLIST_TITLE_LEN];
+    char16_t wName[JKPLAYLIST_GOB_LEN + JKPLAYLIST_JKL_LEN + 4];
+    char aName[JKPLAYLIST_GOB_LEN + JKPLAYLIST_JKL_LEN + 4];
+
+    jkMain_wPlaylistError[0] = 0;
+    if ( !sithNet_isMulti || !jkPlaylist_next.bNamed || jkPlaylist_next.bEnd )
+        return 0;
+    stdString_SafeStrCopy(aGob, jkPlaylist_next.gob, sizeof(aGob));
+    stdString_SafeStrCopy(aJkl, jkPlaylist_next.jkl, sizeof(aJkl));
+    stdString_SafeWStrCopy(wTitle, jkPlaylist_next.title, JKPLAYLIST_TITLE_LEN);
+    jkPlaylist_LevelStarted();
+
+    stdString_snprintf(aName, sizeof(aName), "%s (%s)", aJkl, aGob);
+    stdString_CharToWchar(wName, aName, sizeof(aName) - 1);
+    wName[sizeof(aName) - 1] = 0;
+    if ( !wTitle[0] )
+        stdString_SafeWStrCopy(wTitle, wName, JKPLAYLIST_TITLE_LEN);
+    stdPlatform_Printf("OpenJKDF2: the playlist goes on to %s\n", aName);
+
+    if ( !jkMain_SwitchEpisode(aGob, aJkl) || !jkMain_LevelExists(aJkl) )
+    {
+        stdPlatform_Printf("OpenJKDF2: no %s here\n", aName);
+        jk_snwprintf(jkMain_wPlaylistError, 256, u"The host went on to %s, which isn't in this game: %s", wTitle, wName);
+        return 1;
+    }
+    stdString_SafeStrCopy(jkMain_aLevelJklFname, aJkl, sizeof(jkMain_aLevelJklFname));
+    // Saber only, for this level (MotS), before this game's player spawns.
+    jkPlaylist_LevelRules(jkEpisode_mLoad.type);
+    return 1;
+}
+
 static void jkMain_FollowHostMap(void)
 {
     char aGob[64], aJkl[128];
@@ -1445,6 +1505,24 @@ int jkMain_StartNextLevelInEpisode(int a1, int bIsAPath)
         if ( jkGuiRend_menuNestDepth )
             jkGuiRend_bStateChangePending = 1;
         jkSmack_stopTick = 1;
+        jkSmack_nextGuiState = JK_GAMEMODE_GAMEPLAY;
+        return 1;
+    }
+
+    // Added (from tristamus/OpenJKDF2 9938168d): a web lobby host's playlist named
+    // the next level (jkMain_FollowPlaylist loads it), or said it's over, whatever
+    // the episode's own order and Single-level say.
+    if ( sithNet_isMulti && jkPlaylist_next.bNamed )
+    {
+        if ( jkGuiRend_menuNestDepth )
+            jkGuiRend_bStateChangePending = 1;
+        jkSmack_stopTick = 1;
+        if ( jkPlaylist_next.bEnd )
+        {
+            jkSmack_nextGuiState = JK_GAMEMODE_MAIN;
+            return 0;
+        }
+        jkSmack_gameMode = 2;
         jkSmack_nextGuiState = JK_GAMEMODE_GAMEPLAY;
         return 1;
     }

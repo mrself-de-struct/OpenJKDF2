@@ -432,6 +432,12 @@ void stdComm_DPlay_RconServer(char* pOut, int outLen)
         wuRegistry_GetStr("lastGameServer", pOut, outLen, "");
 }
 
+// Added: whether the web lobby (jkdf2mp) is the open connection (sithThing's shared starts).
+int stdComm_DPlay_IsWebLobby(void)
+{
+    return dps_IsWebLobbyActive();
+}
+
 // Added: the force level limit of the game we're in (console "character"), -1 if none.
 int stdComm_DPlay_GameMaxRank(void)
 {

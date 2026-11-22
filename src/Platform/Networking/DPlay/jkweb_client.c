@@ -64,6 +64,14 @@
 char* stdEmbeddedRes_LoadCaBundle(void);
 #endif
 
+// Added: the netcode this build speaks, which it tells the lobby when it connects
+// (/relay?net=<n>, as tristamus' browser build does, STDCOMM_WSRELAY_NETCODE): the
+// lobby only lists games, and lets it join them, whose host speaks the same. 1:
+// levels get shared starting places (sithThing_AddSharedStarts). 2: a host's
+// playlist names the next level at a level's end (jkDSS_ProcessEndLevel,
+// jkMain_FollowPlaylist). Raise it with his.
+#define JKWEB_NETCODE (2)
+
 #define DPS_BACKEND_PREFIX jkweb
 #include "dplay_backend.h"
 #include "jkweb_rtc.h"
@@ -569,6 +577,13 @@ static int jkw_ParseUrl(char* scheme, char* hostport, size_t hpLen, char* path, 
     memcpy(hostport, u, (size_t)(s - u));
     hostport[s - u] = 0;
     snprintf(path, pathLen, "%s", (*s && strcmp(s, "/")) ? s : "/relay");
+    // Added: the netcode we speak (JKWEB_NETCODE), so the lobby lists and lets us
+    // join only games whose host speaks the same
+    if (!strstr(path, "net="))
+    {
+        size_t used = strlen(path);
+        snprintf(path + used, pathLen > used ? pathLen - used : 0, "%cnet=%d", strchr(path, '?') ? '&' : '?', JKWEB_NETCODE);
+    }
     strcpy(scheme, tls ? "https" : "http");
     return 1;
 }
