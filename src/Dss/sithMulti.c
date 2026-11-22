@@ -1,5 +1,8 @@
 #include "sithMulti.h"
 #include "Main/jkServer.h" // Added: votes
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+#include "Main/jkMatch.h" // Added: the match record
+#endif
 
 #include "Win95/stdComm.h"
 #include "Gameplay/sithEvent.h"
@@ -405,6 +408,9 @@ void sithMulti_ProcessKilledPlayer(SithPlayer *pPlayer, SithThing *pPlayerThing,
     SithPlayer *v10; // [esp-4h] [ebp-110h]
     char16_t a1a[128]; // [esp+Ch] [ebp-100h] BYREF
 
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    jkMatch_Kill(pPlayer, pPlayerThing, pKiller); // Added: the match record, a kill this game counts
+#endif
     ++pPlayer->numKilled;
     if ( !pKiller || pKiller->type != SITH_THING_PLAYER )
     {
@@ -1404,6 +1410,9 @@ void sithMulti_Update(int msecDeltaTime)
         {
             sithNet_bSyncScores = 0;
             sithMulti_SyncPlayers(-1, 0);
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+            jkMatch_Scores(); // Added: the match record, the scoreboard the others take over
+#endif
         }
         if ( (sithNet_MultiModeFlags & MULTIMODEFLAG_TIMELIMIT) != 0 && sithTime_g_msecGameTime > sithNet_multiplayer_timelimit )
         {

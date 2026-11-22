@@ -53,6 +53,11 @@ void jkweb_SetLobby(const char* url);
 const char* jkweb_GetSessionTail(const uint8_t guid[16]);
 void jkweb_SetHostTail(const char* hex);
 void jkweb_SetPresence(int mots, const uint16_t* name);
+// Added: the match record
+int jkweb_MatchCanSend(void);
+int jkweb_MatchSend(const char* pJson, size_t len);
+int jkweb_MatchSite(char* pOut, size_t cap);
+int jkweb_MatchKey(const char* pKept, char* pOut, int timeoutMs);
 void jkweb_DescribeLinks(char* out, size_t cap);
 #else
 static const dps_backend* const DPS_WEB = NULL;   // no libcurl: no web lobby
@@ -264,6 +269,19 @@ void dps_SetWebPresence(int mots, const uint16_t* name)
     (void)mots; (void)name;
 }
 int dps_HasWebLobby(void) { return DPS_WEB != NULL; }
+
+// Added: the web lobby's match record (jkMatch.c)
+#if defined(PLATFORM_CURL)
+int dps_WebMatchCanSend(void) { return dps_IsWebLobbyActive() && jkweb_MatchCanSend(); }
+int dps_WebMatchSend(const char* pJson, size_t len) { return dps_IsWebLobbyActive() && jkweb_MatchSend(pJson, len); }
+int dps_WebMatchSite(char* pOut, size_t cap) { return jkweb_MatchSite(pOut, cap); }
+int dps_WebMatchKey(const char* pKept, char* pOut, int timeoutMs) { return jkweb_MatchKey(pKept, pOut, timeoutMs); }
+#else
+int dps_WebMatchCanSend(void) { return 0; }
+int dps_WebMatchSend(const char* pJson, size_t len) { (void)pJson; (void)len; return 0; }
+int dps_WebMatchSite(char* pOut, size_t cap) { (void)pOut; (void)cap; return 0; }
+int dps_WebMatchKey(const char* pKept, char* pOut, int timeoutMs) { (void)pKept; (void)pOut; (void)timeoutMs; return 0; }
+#endif
 
 // Menus are up and the game isn't receiving: keep transports that need it alive.
 void dps_Idle(void)

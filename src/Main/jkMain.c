@@ -50,6 +50,7 @@
 #if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
 static void jkMain_FollowHostMap(void); // Added: map rotation
 #include "Main/jkPlaylist.h" // Added (from tristamus/OpenJKDF2 9938168d): a web lobby host's playlist
+#include "Main/jkMatch.h" // Added: the match record
 static int jkMain_FollowPlaylist(void); // Added: the next level of a web lobby host's playlist
 static char16_t jkMain_wPlaylistError[256]; // Added: why this game can't go on to it
 static char jkMain_aMissingMap[128];  // Added: joiner: the host went on to a level we don't have
@@ -440,6 +441,11 @@ void jkMain_EscapeMenuLeave(int a2, int a3)
             jkPlayer_Close();
             jkGame_isDDraw = 0;
         }
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+        // Added: the match record, the level is over for this game
+        if ( sithNet_isMulti && a3 != JK_GAMEMODE_ESCAPE )
+            jkMatch_End(a3 == JK_GAMEMODE_MAIN);
+#endif
         if ( a3 != JK_GAMEMODE_ESCAPE && jkMain_bInit )
         {
             jkPlayer_Shutdown();
@@ -706,6 +712,9 @@ LABEL_28:
                 }
                 if ( sithNet_isMulti )
                     jkDSS_wrap_SendSaberInfo_alt();
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+                jkMatch_Start(); // Added: the match record, this game is in the level
+#endif
             }
         }
         else {
@@ -860,6 +869,11 @@ void jkMain_GameplayLeave(int a2, int a3)
         jkPlayer_Close();
         jkGame_isDDraw = 0;
     }
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    // Added: the match record, the level is over for this game
+    if ( sithNet_isMulti && a3 != 6 )
+        jkMatch_End(a3 == JK_GAMEMODE_MAIN);
+#endif
     if ( a3 != 6 && jkMain_bInit )
     {
         jkPlayer_Shutdown();

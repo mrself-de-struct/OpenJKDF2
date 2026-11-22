@@ -38,6 +38,9 @@
 
 #include <string.h>
 #include <stdlib.h>
+#ifdef QOL_IMPROVEMENTS
+#include "Main/jkMatch.h" // Added: the match record
+#endif
 
 #ifdef PLATFORM_DPLAY
 
@@ -159,6 +162,9 @@ static void DPlay_AtExit(void)
     if (DPlay_bStarted && stdComm_dword_8321DC)
     {
         stdLog_Printf("net", "leaving the game (exiting)");
+#ifdef QOL_IMPROVEMENTS
+        jkMatch_End(1); // Added: the match record, this player leaves
+#endif
         dps_Close();
     }
 }
@@ -731,6 +737,9 @@ void stdComm_DPlay_StartupCvars(void)
     sithCvar_RegisterBool("net_directLinks", 1, &DPlay_bDirectLinks, CVARFLAG_GLOBAL);
     sithCvar_RegisterStr("net_masterServers", DPLAY_DEFAULT_MASTER_SERVERS, DPlay_aMasterServers, CVARFLAG_GLOBAL | CVARFLAG_UPDATABLE_DEFAULT);
     stdComm_Hits_StartupCvars(); // Added: sv_hitRules, sv_hitReach
+#ifdef QOL_IMPROVEMENTS
+    jkMatch_StartupCvars(); // Added: net_matchName (the match record)
+#endif
 }
 
 #ifdef PLATFORM_CURL

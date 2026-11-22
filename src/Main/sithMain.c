@@ -47,6 +47,9 @@
 #ifdef FIXED_TIMESTEP_PHYS
 #include <math.h>
 #endif
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+#include "Main/jkMatch.h" // Added: the match record
+#endif
 
 // Added: FoV fixes
 flex_t sithMain_lastAspect = 1.0;
@@ -463,6 +466,11 @@ int sithUpdate()
         // claims for what its attacks hit in it.
         if ( sithNet_isMulti )
             stdComm_Hits_Frame();
+#if defined(QOL_IMPROVEMENTS)
+        // Added: the match record's reports that are due
+        if ( sithNet_isMulti )
+            jkMatch_Tick();
+#endif
 #endif
         sithGamesave_Process();
 

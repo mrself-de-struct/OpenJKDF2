@@ -189,6 +189,14 @@ void dps_SetWebLobby(const char* url);
 const char* dps_GetWebLobby(void);
 int  dps_IsWebLobbyActive(void);   // nonzero while it's the selected connection
 int  dps_HasWebLobby(void);        // nonzero if this build includes it (libcurl)
+// Added: the web lobby's match record (src/Main/jkMatch.c): a report can go now
+// (the lobby keeps a record, we're in a room); send one (its JSON); the lobby's site
+// ("https://host"); the player key the lobby knows us by (POST /ladder/key,
+// pKept the one we have or "", pOut 33 chars), waiting up to timeoutMs.
+int  dps_WebMatchCanSend(void);
+int  dps_WebMatchSend(const char* pJson, size_t len);
+int  dps_WebMatchSite(char* pOut, size_t cap);
+int  dps_WebMatchKey(const char* pKept, char* pOut, int timeoutMs);
 // The selected connection in words, for the "gameinfo" console command, and
 // how its game packets travel ("" if there's nothing to add).
 void dps_DescribeConnection(char* out, size_t cap, char* links, size_t linksCap);

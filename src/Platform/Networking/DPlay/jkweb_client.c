@@ -162,6 +162,9 @@ static struct
     jkw_event* evHead;
     jkw_event* evTail;
     jkw_event* evLast;
+
+    // Added: the match record (jkMatch.c): the lobby said it keeps one ("lobby ... match")
+    int      lobbyMatch;
 } W;
 
 // ---------------------------------------------------------------------------
@@ -378,6 +381,7 @@ static void jkw_Disconnect(const char* why)
     W.curl = NULL;
     W.open = 0;
     W.rxLen = W.msgLen = 0;
+    W.lobbyMatch = 0;
     if (W.inSession && !W.lostSignalled)
     {
         W.lostSignalled = 1;
@@ -433,6 +437,9 @@ static int jkw_SendFrame(int opcode, const void* data, size_t len)
     return ret;
 }
 
+// Added: the match record's largest report, as the lobby takes them (MAX_REPORT_B64)
+#define JKWEB_MATCH_MAX_B64 (24 * 1024)
+
 static int jkw_SendText(const char* text)
 {
     jkw_Log(0, "<< %.100s\n", text);
@@ -440,6 +447,7 @@ static int jkw_SendText(const char* text)
 }
 
 static void jkw_HandleText(char* text);
+int jkweb_MatchSite(char* pOut, size_t cap); // Added: the match record
 static void jkw_HandleBinary(const uint8_t* p, size_t n);
 static void jkw_HandleDirect(int peer, uint8_t* p, size_t n);
 static void jkw_LogSaberInfo(const char* dir, uint32_t from, uint32_t to, const uint8_t* m, size_t n);
@@ -787,6 +795,23 @@ static void jkw_HandleText(char* t)
         }
         W.numRooms = n;
         W.gotList = 1;
+    }
+    // Added: what the lobby offers ("lobby links turn pw match"); match: it keeps a
+    // record of each match its rooms report (jkMatch.c)
+    else if (!strcmp(op, "lobby"))
+    {
+        char* what;
+        W.lobbyMatch = 0;
+        while ((what = strtok_r(NULL, " ", &save)))
+            if (!strcmp(what, "match")) W.lobbyMatch = 1;
+    }
+    // Added: the lobby saved a match we reported
+    else if (!strcmp(op, "matched"))
+    {
+        char* id = strtok_r(NULL, " ", &save);
+        char site[320];
+        if (id && atoi(id) > 0 && jkweb_MatchSite(site, sizeof(site)))
+            jkw_Log(1, "the lobby saved the match: %s/match/%d\n", site, atoi(id));
     }
     else if (!strcmp(op, "hosted"))
     {
@@ -1372,3 +1397,104 @@ void jkweb_LobbyXferPump(void) { jkw_Pump(0); }
 const dps_backend jkweb_backend = DPS_BACKEND_TABLE(jkweb);
 
 #endif // PLATFORM_DPLAY && PLATFORM_CURL
+
+// ---------------------------------------------------------------------------
+// Added: the match record (src/Main/jkMatch.c builds the reports; the lobby's
+// src/ladder.js in tristamus/jkdf2mp-bb-server says what becomes of them)
+// ---------------------------------------------------------------------------
+
+// A report can go now: the lobby keeps a record and we have a place in a room.
+int jkweb_MatchCanSend(void)
+{
+    return W.open && W.lobbyMatch && W.inSession && (W.isHost ? W.hostedRoom >= 0 : W.joined);
+}
+
+// Sends one report ("match <base64 of the JSON>"). 0 if it couldn't go.
+int jkweb_MatchSend(const char* pJson, size_t len)
+{
+    static char line[6 + JKWEB_MATCH_MAX_B64 + 4];
+    if (!jkweb_MatchCanSend() || (len + 2) / 3 * 4 > JKWEB_MATCH_MAX_B64) return 0;
+    memcpy(line, "match ", 6);
+    line[6 + jkw_B64Encode((const uint8_t*)pJson, len, line + 6)] = 0;
+    return jkw_SendFrame(0x1, line, strlen(line)) >= 0;
+}
+
+// The lobby's site, "https://host[:port]", for its pages (/match/<id>) and
+// the player key. 0 if the lobby's address doesn't say.
+int jkweb_MatchSite(char* pOut, size_t cap)
+{
+    char scheme[8], hostport[300], path[256];
+    if (!W.url[0] || !jkw_ParseUrl(scheme, hostport, sizeof(hostport), path, sizeof(path), 1)) return 0;
+    snprintf(pOut, cap, "%s://%s", scheme, hostport);
+    return 1;
+}
+
+static size_t jkw_KeyWrite(char* p, size_t size, size_t n, void* ctx)
+{
+    char* buf = (char*)ctx;
+    size_t have = strlen(buf), add = size * n;
+    if (have + add < 512)
+    {
+        memcpy(buf + have, p, add);
+        buf[have + add] = 0;
+    }
+    return size * n;
+}
+
+// The player key the lobby knows this player by (POST /ladder/key, as the
+// browser page asks for it): the one we kept (pKept, 32 hex digits, or "")
+// if the lobby takes it, else a new one. Waits up to timeoutMs. 0 if none.
+int jkweb_MatchKey(const char* pKept, char* pOut, int timeoutMs)
+{
+    char url[400], body[64], answer[512];
+    const char* k;
+    long status = 0;
+    CURL* c;
+    CURLcode rc;
+    struct curl_slist* pHeaders = NULL;
+
+    if (!jkweb_MatchSite(url, sizeof(url) - 16)) return 0;
+    strcat(url, "/ladder/key");
+    snprintf(body, sizeof(body), pKept && strlen(pKept) == 32 ? "{\"key\":\"%s\"}" : "{}", pKept);
+    answer[0] = 0;
+    c = curl_easy_init();
+    if (!c) return 0;
+    pHeaders = curl_slist_append(pHeaders, "Content-Type: application/json");
+    curl_easy_setopt(c, CURLOPT_URL, url);
+    curl_easy_setopt(c, CURLOPT_POSTFIELDS, body);
+    curl_easy_setopt(c, CURLOPT_HTTPHEADER, pHeaders);
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "OpenJKDF2");
+    curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, (long)timeoutMs);
+    curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, jkw_KeyWrite);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, answer);
+#ifndef PLATFORM_NO_CACERT_BLOB
+    if (W.caBlob)
+    {
+        struct curl_blob blob = { W.caBlob, strlen((char*)W.caBlob), CURL_BLOB_COPY };
+        curl_easy_setopt(c, CURLOPT_CAINFO_BLOB, &blob);
+    }
+#endif
+    rc = curl_easy_perform(c);
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_cleanup(c);
+    curl_slist_free_all(pHeaders);
+    if (rc != CURLE_OK || status != 200)
+    {
+        jkw_Log(1, "no player key from %s for the match record (%s, HTTP %ld)\n", url, curl_easy_strerror(rc), status);
+        return 0;
+    }
+    // {"key":"<32 hex>"}
+    k = strstr(answer, "\"key\"");
+    if (k) k = strchr(k + 5, '"');
+    if (!k || strspn(k + 1, "0123456789abcdef") != 32 || k[33] != '"')
+    {
+        jkw_Log(1, "no player key in the answer from %s\n", url);
+        return 0;
+    }
+    memcpy(pOut, k + 1, 32);
+    pOut[32] = 0;
+    return 1;
+}

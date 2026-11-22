@@ -17,6 +17,9 @@
 #include "Dss/sithMulti.h"
 #include "Dss/sithDSSThing.h"
 #include "jk.h"
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+#include "Main/jkMatch.h" // Added: the match record
+#endif
 
 void sithActor_SetDifficulty(SithThing *pActor)
 {
@@ -213,6 +216,11 @@ LABEL_32:
         sithActor_PlayDamageSoundFx(pActor, damage, damageType);
         return damage;
     }
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    // Added: the match record, what this game's player died of
+    if ( sithNet_isMulti && pActor->type == SITH_THING_PLAYER )
+        jkMatch_Dying(pActor, pThing, damageType);
+#endif
     if ( sithMessage_g_outputstream )
         sithDSSThing_Death(pActor, receiver_, 0, -1, 255);
 
