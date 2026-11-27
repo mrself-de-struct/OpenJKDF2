@@ -61,11 +61,53 @@ static int rdMaterial_ReadPackedRows(stdFile_t fhand, uint8_t* pOut, size_t capa
 }
 
 // Added: a texture header's size and mip count index fixed arrays, so check them
+// Altered (from CodaLilitari/OpenJKDF2-MotS-Fixes 459f9d53): the file may hold a
+// texture's whole mip chain, down to 1x1 on its longer side (newer MAT tools write
+// one); the texture keeps at most its four slots (rdMaterial_ResidentMipCount).
 static int rdMaterial_ValidTextureLayout(uint32_t width, uint32_t height, uint32_t numMipmaps, uint32_t maxMipmaps)
 {
+    uint32_t longest = width > height ? width : height;
+    uint32_t levels = 1;
     if (!width || !height || width > INT32_MAX || height > INT32_MAX || numMipmaps > maxMipmaps)
         return 0;
-    return !numMipmaps || ((width >> (numMipmaps - 1)) && (height >> (numMipmaps - 1)));
+    while (longest > 1)
+    {
+        longest >>= 1;
+        levels++;
+    }
+    return numMipmaps <= levels;
+}
+
+// Added: the mips a texture keeps: at most its slots, and none with a zero side
+// (the rasterizers shift both)
+static uint32_t rdMaterial_ResidentMipCount(uint32_t width, uint32_t height, uint32_t diskMips, uint32_t capacity)
+{
+    uint32_t count = 0;
+    while (count < diskMips && count < capacity && width && height)
+    {
+        count++;
+        width >>= 1;
+        height >>= 1;
+    }
+    return count;
+}
+
+// Added: read past a mip that isn't kept, so the next cel or the palette lines up
+static int rdMaterial_SkipMip(stdFile_t fhand, uint32_t width, uint32_t height, uint32_t bpp)
+{
+    uint8_t aScratch[256];
+    size_t bytes;
+    if (!width || !height || !bpp || bpp > 32 || (bpp % 8))
+        return 0;
+    bytes = (size_t)width * (bpp / 8) * height;
+    while (bytes)
+    {
+        size_t n = bytes < sizeof(aScratch) ? bytes : sizeof(aScratch);
+        if (!rdMaterial_ReadExact(fhand, aScratch, n))
+            return 0;
+        bytes -= n;
+    }
+    return 1;
 }
 
 
@@ -306,8 +348,7 @@ int rdMaterial_LoadEntry_Common(char *mat_fpath, rdMaterial *material, int creat
         //printf("asdf %x %x\n", tex_numa, material->num_textures);
         // Added: reject a short or bad header before its mip count indexes the arrays
         if (!rdMaterial_ReadExact(mat_file_, &tex_header_1, sizeof(rdTextureHeader))
-            || !rdMaterial_ValidTextureLayout(tex_header_1.width, tex_header_1.height, tex_header_1.num_mipmaps,
-                   sizeof(material->textures[0].texture_struct) / sizeof(material->textures[0].texture_struct[0])))
+            || !rdMaterial_ValidTextureLayout(tex_header_1.width, tex_header_1.height, tex_header_1.num_mipmaps, 32))
         {
             stdPlatform_Printf("OpenJKDF2: Material `%s` texture %d has a short or invalid header!\n", mat_fpath, tex_numa);
             rdroid_g_pHS->fileClose(mat_file_);
@@ -320,7 +361,8 @@ int rdMaterial_LoadEntry_Common(char *mat_fpath, rdMaterial *material, int creat
         texture->width_minus_1 = tex_header_1.width - 1;
         mipmap_num = 0;
         texture->height_minus_1 = tex_header_1.height - 1;
-        texture->num_mipmaps = tex_header_1.num_mipmaps;
+        texture->num_mipmaps = rdMaterial_ResidentMipCount(tex_header_1.width, tex_header_1.height, tex_header_1.num_mipmaps,
+            sizeof(texture->texture_struct) / sizeof(texture->texture_struct[0])); // Altered: see rdMaterial_ValidTextureLayout
         texture->color_transparent = tex_header_1.unk_10;
         format.width = tex_header_1.width;
         format.height = tex_header_1.height;
@@ -459,6 +501,23 @@ no_loading:
         ++texture_struct;
         if ( mipmap_num >= texture->num_mipmaps )
         {
+          // Added: read past the file's mips this texture doesn't keep. If the file
+          // ends among them, the material keeps what it read (as for short mips above).
+          for (; mipmap_num < tex_header_1.num_mipmaps; ++mipmap_num)
+          {
+              if (!format.width) format.width = 1;
+              if (!format.height) format.height = 1;
+              if (!rdMaterial_SkipMip(mat_file__, format.width, format.height, format.format.bpp))
+              {
+                  stdPlatform_Printf("OpenJKDF2: Material `%s` texture %d ends in mip %u of %u; using what was read\n",
+                                     mat_fpath, tex_numa, mipmap_num, (unsigned int)tex_header_1.num_mipmaps);
+                  material->num_textures = tex_numa + 1;
+                  mat_file_ = mat_file__;
+                  goto LABEL_22;
+              }
+              format.width = (unsigned int)format.width >> 1;
+              format.height = (unsigned int)format.height >> 1;
+          }
           goto LABEL_21;
         }
       }
