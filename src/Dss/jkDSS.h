@@ -61,6 +61,9 @@ void jkDSS_SendJKEnableSaber(SithThing *pPlayerThing);
 int jkDSS_ProcessJKEnableSaber(SithMessage *msg);
 
 void jkDSS_SendSetSaberInfo2(SithThing *thing);
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+void jkDSS_SendPlayerLooksTo(SithThing *pThing, int idTo); // Added: spectator mode
+#endif
 int jkDSS_ProcessSetSaberInfo2(SithMessage *msg);
 
 void jkDSS_SendJKSetWeaponMesh(SithThing *pPlayerThing);

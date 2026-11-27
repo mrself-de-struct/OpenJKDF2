@@ -1,6 +1,7 @@
 #include "stdComm.h"
 
 #include "Dss/sithMulti.h"
+#include "Main/jkFeed.h" // Added: spectator mode
 #include "General/stdString.h"
 #include "jk.h"
 
@@ -178,7 +179,11 @@ int stdComm_SendToPlayer(SithMessage *msg, int sendto_id)
     if ( !jkPlayer_maxPlayers )
         return 1;
 
-    
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+    // Added: one copy of each message to everyone, for a match feed (spectator mode)
+    jkFeed_CopyOwn(&msg->netMsg.cogMsgId, v2);
+#endif
+
     for (int i = 0; i < jkPlayer_maxPlayers; i++)
     {
         SithPlayer* v5 = &jkPlayer_playerInfos[i];

@@ -7,6 +7,7 @@
 // taken out of the game there and a banned address isn't let in again.
 
 #include "Main/jkServer.h"
+#include "Main/jkFeed.h"
 
 #if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
 
@@ -171,6 +172,12 @@ static int jkServer_CmdStatus(stdDebugConsoleCmd* pCmd, const char* pArgStr)
     }
     if ( jkMain_GetForcedNextMap() )
         jkServer_Print("Next map: %s", jkMain_GetForcedNextMap());
+    {
+        // Added: spectator mode (Main/jkFeed.c)
+        char aFeed[160];
+        jkFeed_Describe(aFeed, sizeof(aFeed));
+        jkServer_Print("Spectators: %s", aFeed);
+    }
     sithConsole_PrintString("slot  score  name             address");
     for ( int i = 0; i < jkPlayer_maxPlayers; i++ )
     {
@@ -667,6 +674,7 @@ void jkServer_Tick(void)
     char aCmd[512];
     static int lastFlood = -1, lastTries = -1, lastBlock = -1;
     jkServer_VoteTick();
+    jkFeed_Tick(); // Added: spectator mode
     stdComm_DPlay_StrafeTick(); // Added: sv_strafeSpeed changes reach the players at once
     if ( dps_ServerListening() && (jkServer_bFloodProtect != lastFlood || jkServer_rconMaxTries != lastTries
                                    || jkServer_rconBlockMinutes != lastBlock) )
@@ -821,6 +829,8 @@ void jkServer_StartupCvars(void)
     sithCvar_RegisterInt("sv_downloadRate", DPLAY_XFER_RATE_DEFAULT_KB, &stdComm_DPlay_downloadRateKB, CVARFLAG_GLOBAL);
     // Added: everyone's sidestep speed in this host's games, a part of forward speed (0.7 JK.EXE's)
     sithCvar_RegisterFlex("sv_strafeSpeed", DPLAY_STRAFE_SPEED_DEFAULT, &stdComm_DPlay_strafeSpeed, CVARFLAG_GLOBAL);
+    // Added: spectator mode (Main/jkFeed.c)
+    jkFeed_StartupCvars();
 }
 
 // The sv_allowVote bit for a kind of vote by name, 0 if it isn't one.

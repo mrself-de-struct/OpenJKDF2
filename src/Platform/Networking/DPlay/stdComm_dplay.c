@@ -40,6 +40,8 @@
 #include <stdlib.h>
 #ifdef QOL_IMPROVEMENTS
 #include "Main/jkMatch.h" // Added: the match record
+#include "Main/jkFeed.h" // Added: spectator mode
+#include "jkfeed.h"
 #endif
 
 #ifdef PLATFORM_DPLAY
@@ -157,6 +159,15 @@ static const uint8_t* DPlay_GetAppGuid(void);
 // in progress the way Esc -> Abort does, so the others hear of it at once instead
 // of after a timeout: the relay server is told (JKR_LEAVE), DirectPlay peers get
 // the player destroyed. A hosted game closes for everyone.
+// Added: the mod this game hosts with, as the lobby lists it (jkmod_MakeTail), for
+// a match feed's keyframes (Main/jkFeed.c)
+static char DPlay_aHostTail[JKMOD_MAX_TAIL_HEX + 1];
+
+const char* stdComm_DPlay_HostModTail(void)
+{
+    return DPlay_aHostTail;
+}
+
 static void DPlay_AtExit(void)
 {
     if (DPlay_bStarted && stdComm_dword_8321DC)
@@ -167,6 +178,9 @@ static void DPlay_AtExit(void)
 #endif
         dps_Close();
     }
+#ifdef QOL_IMPROVEMENTS
+    jkFeed_Shutdown(); // Added: spectator mode: the match feed ends
+#endif
 }
 
 static void DPlay_Dialog(const char* text)
@@ -1933,6 +1947,7 @@ int DirectPlay_OpenHost(jkMultiEntry* pEntry)
         int havePack = (dps_IsWebLobbyActive() || dps_IsRelayActive()) && DPlay_OurPack(pack);
         jkmod_MakeTail(haveMod ? fp : NULL, name, havePack ? pack : NULL, tail, sizeof(tail));
         dps_SetHostModTail(tail);
+        stdString_SafeStrCopy(DPlay_aHostTail, tail, sizeof(DPlay_aHostTail)); // Added: spectator mode
     }
     // Web lobby: tell it our game first, so JK and MotS players only see their own.
     if (dps_IsWebLobbyActive())
@@ -2265,6 +2280,15 @@ int stdComm_DPlay_HitsResend(void)
 
 BOOL DirectPlay_Send(DPID idFrom, DPID idTo, void* lpData, DWORD dwDataSize)
 {
+#ifdef QOL_IMPROVEMENTS
+    // Added: a match feed's keyframe (spectator mode, sithMulti_FeedKeyframe) goes
+    // to the feed, never to the network
+    if (idTo == JKFEED_KEY_ID)
+    {
+        jkFeed_KeyPacket(lpData, (uint32_t)dwDataSize);
+        return 1;
+    }
+#endif
     // Added: numbered position updates (above)
     if (idTo && dps_IsRelayActive() && stdComm_bOpenJkdf2Wire && DPlay_IsOwnPosition(lpData, (uint32_t)dwDataSize))
     {

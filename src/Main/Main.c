@@ -77,6 +77,7 @@
 #include "Platform/Networking/DPlay/stdComm_dplay.h" // Added
 #include "Platform/Networking/DPlay/jkrelay_proto.h" // Added: JKR_DEFAULT_SERVER_PORT
 #include "Main/jkServer.h" // Added
+#include "Main/jkFeed.h" // Added: spectator mode
 #endif
 #include "Platform/Common/stdUpdater.h"
 
@@ -430,6 +431,7 @@ int Main_StartupDedicated(int bFullyDedicated)
             if (Main_strMaster[0])
                 stdLog_Printf("server", "listing on master server %s", Main_strMaster);
             jkServer_StartupDedicated(); // Added: rcon password, bans
+            jkFeed_StartupDedicated(); // Added: spectator mode
         }
         else if (bFullyDedicated)
         {
@@ -442,6 +444,7 @@ int Main_StartupDedicated(int bFullyDedicated)
             {
                 stdComm_DPlay_StartTunnel();
                 jkServer_StartupDedicated(); // rcon password, bans
+                jkFeed_StartupDedicated(); // Added: spectator mode
                 stdLog_Printf("server", "rcon, kicks and bans go through the relay server %s", Main_strNetServer);
             }
         }

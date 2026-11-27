@@ -149,6 +149,9 @@ void sithMulti_InitTick(uint32_t tickrate);
 int sithMulti_ProcessJoinRequest(SithMessage *pMsg);
 void sithMulti_Update(int msecDeltaTime);
 uint32_t sithMulti_GetPlayerIndexByID(int playerID);
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+void sithMulti_FeedKeyframe(int idTo); // Added: spectator mode (Main/jkFeed.c)
+#endif
 int sithMulti_Ping(int idTo);
 
 //static void (*sithMulti_Startup)() = (void*)sithMulti_Startup_ADDR;

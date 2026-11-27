@@ -98,6 +98,7 @@ int stdComm_DPlay_RconGuid(uint8_t guid[16]);
 void stdComm_DPlay_StartTunnel(void);
 // Added: the game's name as hosted ("gameinfo"), "" if not in a game.
 void stdComm_DPlay_GetGameName(char* pOut, int outLen);
+const char* stdComm_DPlay_HostModTail(void); // Added: spectator mode
 
 // Added: a dedicated server's own server for "connect" (Main_StartupDedicated), listed on
 // master server pMaster ("host[:port]", or NULL). 0 on failure.

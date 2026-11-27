@@ -9,6 +9,7 @@
 #include "Win95/stdComm.h"
 #include "Main/Main.h" // Added: Main_bVerboseNetworking
 #include "Gameplay/sithTime.h" // Added: sithTime_g_msecGameTime
+#include "Main/jkFeed.h" // Added: spectator mode
 #ifdef PLATFORM_DPLAY
 #include "Platform/Networking/Hits/stdComm_Hits.h" // Added: Hit what you see
 #endif
@@ -323,6 +324,10 @@ LABEL_14:
                 {
 LABEL_22:
 #ifdef PLATFORM_DPLAY
+#ifdef QOL_IMPROVEMENTS
+                    // Added: a player's message, for a match feed (spectator mode)
+                    jkFeed_CopyFrom(&sithComm_netMsgTmp);
+#endif
                     // Added: Hit what you see: another player's swing, animation and sound
                     // messages wait until this game draws them at the moment they were sent.
                     if ( stdComm_WSRelay_HoldForTimeline(&sithComm_netMsgTmp) )

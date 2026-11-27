@@ -2,6 +2,7 @@
 #include "Main/jkServer.h" // Added: votes
 #if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
 #include "Main/jkMatch.h" // Added: the match record
+#include "Dss/jkDSS.h" // Added: jkDSS_SendPlayerLooksTo (sithMulti_FeedKeyframe)
 #endif
 
 #include "Win95/stdComm.h"
@@ -1571,6 +1572,69 @@ void sithMulti_Update(int msecDeltaTime)
         }
     }
 }
+
+#if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
+// Added (from tristamus/OpenJKDF2 f847dcf0): a keyframe for a match's feed
+// (spectator mode, Main/jkFeed.c): the world as the big sync above sends it to
+// a player joining now, all at once, to idTo (an id no player has, which
+// DirectPlay_Send hands to the feed instead of the network). Same stages, in
+// the same order: changed surfaces, sectors with sync or adjoin flags, every
+// thing that syncs (bar weapons and explosions), removed static things, then
+// the players and how each looks. No welcome: a page watching takes no seat.
+// Sent reliable where the big sync is; with no player at idTo, nothing waits
+// for an ack (sithComm_SendMsgToPlayer).
+void sithMulti_FeedKeyframe(int idTo)
+{
+    SithWorld* pWorld = sithWorld_g_pCurrentWorld;
+    if (!pWorld)
+        return;
+
+    for (int i = 0; i < pWorld->numSurfaces; i++)
+    {
+        SithSurface* pSurf = &pWorld->surfaces[i];
+        if (pSurf->flags & SITH_SURFACE_CHANGED)
+            sithDSS_SurfaceStatus(pSurf, idTo, 1);
+    }
+
+    for (int i = 0; i < pWorld->numSectors; i++)
+    {
+        SithSector* pSector = &pWorld->aSectors[i];
+        if (pSector->flags & SITH_SECTOR_SYNC)
+            sithDSS_SectorStatus(pSector, idTo, 1);
+        else if (pSector->flags & SITH_SECTOR_ADJOINSOFF)
+            sithDSS_SectorFlags(pSector, idTo, 1);
+    }
+
+    // numThings is the highest thing index in use, as in the big sync.
+    for (int i = 0; i <= pWorld->numThings; i++)
+    {
+        SithThing* pThing = &pWorld->aThings[i];
+        if (!sithThing_CanSync(pThing) || pThing->type == SITH_THING_WEAPON || pThing->type == SITH_THING_EXPLOSION)
+            continue;
+        if ((pThing->guid & 0xFFFF0000) != 0)
+            sithDSSThing_FullDescription(pThing, idTo, 1);
+        else
+            sithDSSThing_UpdateState(pThing, idTo, 1);
+        sithDSSThing_Pos(pThing, idTo, 0);
+        if ((pThing->type == SITH_THING_CORPSE || ((pThing->type == SITH_THING_ACTOR || pThing->type == SITH_THING_PLAYER) && pThing->flags & SITH_TF_DEAD))
+            && pThing->renderData.puppet)
+            sithDSS_PuppetStatus(pThing, idTo, 255);
+    }
+
+    for (uint32_t i = 0; i < sithMulti_numRemovedStaticThings; i++)
+        sithDSSThing_DestroyThing(sithMulti_aRemovedStaticThings[i], idTo);
+
+    sithMulti_SyncPlayers(idTo, 1);
+
+    // And how each player looks, which every game sends itself when someone
+    // joins (jkDSS_idk4); the host's game has them all.
+    for (uint32_t i = 0; i < jkPlayer_maxPlayers && i < JKPLAYER_NUM_INFOS; i++)
+    {
+        if ((jkPlayer_playerInfos[i].flags & 1) && jkPlayer_playerInfos[i].pLocalPlayer)
+            jkDSS_SendPlayerLooksTo(jkPlayer_playerInfos[i].pLocalPlayer, idTo);
+    }
+}
+#endif
 
 uint32_t sithMulti_GetPlayerIndexByID(int playerID)
 {

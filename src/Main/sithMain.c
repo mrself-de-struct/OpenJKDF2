@@ -49,6 +49,7 @@
 #endif
 #if defined(QOL_IMPROVEMENTS) && defined(PLATFORM_DPLAY)
 #include "Main/jkMatch.h" // Added: the match record
+#include "Main/jkFeed.h" // Added: spectator mode
 #endif
 
 // Added: FoV fixes
@@ -470,6 +471,9 @@ int sithUpdate()
         // Added: the match record's reports that are due
         if ( sithNet_isMulti )
             jkMatch_Tick();
+        // Added: a match feed's keyframes that are due (spectator mode)
+        if ( sithNet_isMulti )
+            jkFeed_Frame();
 #endif
 #endif
         sithGamesave_Process();
