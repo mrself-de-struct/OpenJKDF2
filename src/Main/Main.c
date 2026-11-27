@@ -220,6 +220,14 @@ int Main_StartupDedicated(int bFullyDedicated)
     if (bFullyDedicated)
         stdLog_Printf("server", "settings: %s", SERVER_FNAME); // Added
 
+    // Altered (from CodaLilitari/OpenJKDF2-MotS-Fixes 018b856c): the inventory is set up
+    // before the profile, as on the title/menu path. CreateConf writes the profile back,
+    // and binds of items not registered yet (a mod's hotkeys) were dropped from it.
+    std3D_StartScene();
+    std3D_EndScene();
+    sithOpenStatic("static.jkl");
+    jkHudInv_InitItems();
+
     if (bFullyDedicated) {
         strcpy(aTmpPlayerShortName, "ServerDed");
         stdString_CharToWchar(jkPlayer_playerShortName, aTmpPlayerShortName, 31);
@@ -333,10 +341,6 @@ int Main_StartupDedicated(int bFullyDedicated)
     // Explicit selection must fail before creating a host session. Initialize
     // inventory first so MPC personality ammo maxima survive items.dat loading.
     if (Main_strAutostartCharacter[0]) {
-        std3D_StartScene();
-        std3D_EndScene();
-        sithOpenStatic("static.jkl");
-        jkHudInv_InitItems();
         char16_t characterName[32];
         stdString_CharToWchar(characterName, Main_strAutostartCharacter, 31);
         characterName[31] = 0;
@@ -503,13 +507,6 @@ int Main_StartupDedicated(int bFullyDedicated)
     }
     
     
-    // Preserve ordinary autostart ordering and initialize exactly once.
-    if (!Main_strAutostartCharacter[0]) {
-        std3D_StartScene();
-        std3D_EndScene();
-        sithOpenStatic("static.jkl");
-        jkHudInv_InitItems();
-    }
 
 
     if (!Main_bAutostartSp) {
