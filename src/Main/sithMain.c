@@ -360,6 +360,7 @@ int sithUpdate()
             flex_t tmp4 = stdControl_updateKHz;
             flex_t tmp5 = stdControl_updateHz;
             uint32_t tmp6 = sithTime_g_msecGameTime;
+            flex32_t tmp7 = sithTime_g_secGameTime;
             // Altered: the steps' game time continues from the last step (was this frame's
             // start, so steps were 14..28 ms apart at 144 fps and a 20 ms pulse skipped some).
             // Back to the frame's start after a jump (level load, pause).
@@ -388,6 +389,10 @@ int sithUpdate()
             for (int i = 0; i < wholeFramesToApply; i++)
             {
                 sithTime_g_frameTime = sithMain_PhysStepMsec();
+                // Added (from CodaLilitari/OpenJKDF2-MotS-Fixes 5f4270b0): the seconds clock
+                // (GetFlexGameTime, AI instincts) follows the step's milliseconds, as it does
+                // once per frame without fixed steps.
+                sithTime_g_secGameTime = (flex32_t)sithTime_g_msecGameTime * 0.001;
                 sithSoundMixer_Update(sithTime_g_frameTimeFlex);
                 sithEvent_Process();
 
@@ -424,6 +429,7 @@ int sithUpdate()
             sithTime_g_frameTime = tmp2;
             sithTime_g_fps = tmp3;
             sithTime_g_msecGameTime = tmp6;
+            sithTime_g_secGameTime = tmp7;
             //stdControl_updateKHz = tmp4;
             //stdControl_updateHz = tmp5;
         }
