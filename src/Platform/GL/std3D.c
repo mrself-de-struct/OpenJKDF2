@@ -1249,6 +1249,53 @@ void std3D_DrawSimpleTex(std3DSimpleTexStage* pStage, std3DIntermediateFbo* pFbo
 void std3D_DrawMapOverlay();
 void std3D_DrawUIRenderList();
 
+// Added (from tristamus/OpenJKDF2 9ed52fe0): puts a window-sized 8-bit buffer (the menu's or
+// the overlay's) into its texture. A texture that isn't the buffer's size is made again at it
+// first: a bigger buffer into a smaller texture is GL_INVALID_VALUE and nothing went up (a mod
+// drawing into the overlay stayed white after the window changed size). Each row goes up at the
+// engine's stride (its rowSize, or the surface's pitch should that not fit), never past the surface.
+static void std3D_UploadBuffer(const char* pName, uint32_t* pTexId, int* pTexW, int* pTexH, tVBuffer* pBuf)
+{
+    SDL_Surface* pSurf = pBuf->sdlSurface;
+    int w, h, rowLen, bOddRow;
+    if (!pSurf || !pSurf->pixels)
+        return;
+    w = pBuf->format.width;
+    h = pBuf->format.height;
+    if (w > pSurf->w) w = pSurf->w;
+    if (h > pSurf->h) h = pSurf->h;
+    if (w <= 0 || h <= 0)
+        return;
+
+    if (!*pTexId || *pTexW != w || *pTexH != h)
+    {
+        stdPlatform_Printf("std3D: the %s texture is %dx%d, its buffer %dx%d (surface %dx%d, pitch %d): making it again\n",
+                           pName, *pTexW, *pTexH, pBuf->format.width, pBuf->format.height, pSurf->w, pSurf->h, pSurf->pitch);
+        if (*pTexId)
+            glDeleteTextures(1, pTexId);
+        glGenTextures(1, pTexId);
+        glBindTexture(GL_TEXTURE_2D, *pTexId);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, w, h, 0, GL_RED, GL_UNSIGNED_BYTE, NULL);
+        *pTexW = w;
+        *pTexH = h;
+    }
+    glBindTexture(GL_TEXTURE_2D, *pTexId);
+    rowLen = (int)pBuf->format.rowSize;
+    if (rowLen < w || (long long)rowLen * (h - 1) + w > (long long)pSurf->pitch * pSurf->h)
+        rowLen = pSurf->pitch;
+    bOddRow = (rowLen & 3) != 0;
+    if (bOddRow)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, rowLen);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RED, GL_UNSIGNED_BYTE, pSurf->pixels);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    if (bOddRow)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
+
 #ifdef RDRASTER_SOFTWARE_RENDERER
 static GLuint std3D_swWorldTexId = 0;
 static int    std3D_swWorldTexW = 0;
@@ -1824,8 +1871,7 @@ void std3D_DrawMenu()
     glBindTexture(GL_TEXTURE_2D, blank_tex);
     
     glActiveTexture(GL_TEXTURE0 + 0);
-    glBindTexture(GL_TEXTURE_2D, Video_menuTexId);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Video_menuBuffer.format.width, Video_menuBuffer.format.height, GL_RED, GL_UNSIGNED_BYTE, Video_menuBuffer.sdlSurface->pixels);
+    std3D_UploadBuffer("menu", &Video_menuTexId, &Video_menuTexW, &Video_menuTexH, &Video_menuBuffer); // Altered: was glTexSubImage2D at the buffer's size
 
     //GLushort data_elements[32 * 3];
     glActiveTexture(GL_TEXTURE0 + 1);
@@ -2184,8 +2230,7 @@ void std3D_DrawMapOverlay()
     glBindTexture(GL_TEXTURE_2D, blank_tex);
     
     glActiveTexture(GL_TEXTURE0 + 0);
-    glBindTexture(GL_TEXTURE_2D, Video_overlayTexId);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, Video_overlayMapBuffer.format.width, Video_overlayMapBuffer.format.height, GL_RED, GL_UNSIGNED_BYTE, Video_overlayMapBuffer.sdlSurface->pixels);
+    std3D_UploadBuffer("overlay", &Video_overlayTexId, &Video_overlayTexW, &Video_overlayTexH, &Video_overlayMapBuffer); // Altered: was glTexSubImage2D at the buffer's size
 
     glActiveTexture(GL_TEXTURE0 + 1);
     glBindTexture(GL_TEXTURE_2D, displaypal_texture);

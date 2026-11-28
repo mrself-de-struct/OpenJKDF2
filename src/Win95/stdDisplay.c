@@ -37,6 +37,10 @@ static SDL_Palette* stdDisplay_GetOrCreateSurfacePalette(SDL_Surface* surface)
 
 uint32_t Video_menuTexId = 0;
 uint32_t Video_overlayTexId = 0;
+// Added (from tristamus/OpenJKDF2 9ed52fe0): the size each was last made at; std3D
+// makes one again at its buffer's size when they differ
+int Video_menuTexW = 0, Video_menuTexH = 0;
+int Video_overlayTexW = 0, Video_overlayTexH = 0;
 rdColor24 stdDisplay_masterPalette[256];
 int Video_bModeSet = 0;
 
@@ -177,6 +181,8 @@ int stdDisplay_SetMode(unsigned int modeIdx, const void *palette, int paged)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, newW, newH, 0, GL_RED, GL_UNSIGNED_BYTE, Video_menuBuffer.sdlSurface->pixels);
+    Video_menuTexW = newW; // Added
+    Video_menuTexH = newH;
     
     glGenTextures(1, &Video_overlayTexId);
     glBindTexture(GL_TEXTURE_2D, Video_overlayTexId);
@@ -184,6 +190,8 @@ int stdDisplay_SetMode(unsigned int modeIdx, const void *palette, int paged)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, newW, newH, 0, GL_RED, GL_UNSIGNED_BYTE, Video_overlayMapBuffer.sdlSurface->pixels);
+    Video_overlayTexW = newW; // Added
+    Video_overlayTexH = newH;
     
 
     Video_bModeSet = 1;
