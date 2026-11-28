@@ -17,6 +17,7 @@
 #include "Platform/Common/stdLog.h" // Added
 #include "Devices/sithConsole.h"
 #include "Dss/sithDSSThing.h"
+#include "Devices/sithSoundMixer.h"
 #include "Dss/sithDSS.h"
 #include "Dss/sithDSSCog.h"
 #include "World/sithSoundClass.h"
@@ -1632,6 +1633,34 @@ void sithMulti_FeedKeyframe(int idTo)
     {
         if ((jkPlayer_playerInfos[i].flags & 1) && jkPlayer_playerInfos[i].pLocalPlayer)
             jkDSS_SendPlayerLooksTo(jkPlayer_playerInfos[i].pLocalPlayer, idTo);
+    }
+
+    // Added (from tristamus/OpenJKDF2 9e09eb32): and the looping sounds playing on a
+    // thing (a lit saber's hum) or at a spot (a level's wind a cog's timer started).
+    // Each is sent once, when it starts, so a viewer who came later heard none; one
+    // a viewer has already isn't started again there. Not one that plays everywhere
+    // (no thing, no spot), nor what only this game's own playing says (NO_3D, a fade).
+    // A server whose sound didn't start (no audio device) has none to send.
+    for (int i = 0; i < SITH_MIXER_NUMPLAYINGSOUNDS; i++)
+    {
+        sithPlayingSound* pPlaying = &sithSoundMixer_aPlayingSounds[i];
+        int flags;
+        if (pPlaying == sithSoundMixer_hCurAmbientChannel || !pPlaying->sound
+            || (pPlaying->flags & (SITHSOUNDFLAG_LOOP | SITHSOUNDFLAG_FADING)) != SITHSOUNDFLAG_LOOP)
+            continue;
+        flags = pPlaying->flags & ~(SITHSOUNDFLAG_PLAYING | SITHSOUNDFLAG_PAUSED | SITHSOUNDFLAG_NO_3D
+                                    | SITHSOUNDFLAG_FADE_IN | SITHSOUNDFLAG_FADE_OUT);
+        if (flags & SITHSOUNDFLAG_FOLLOWSTHING)
+        {
+            if (!pPlaying->thing)
+                continue;
+            flags &= ~SITHSOUNDFLAG_ABSOLUTE;
+        }
+        else if (!(flags & SITHSOUNDFLAG_ABSOLUTE))
+            continue;
+        sithDSSThing_PlaySound((flags & SITHSOUNDFLAG_FOLLOWSTHING) ? pPlaying->thing : NULL, &pPlaying->pos,
+                               pPlaying->sound, pPlaying->anonymous_5, pPlaying->maxPosition, flags,
+                               pPlaying->refid, idTo, 1);
     }
 }
 #endif
