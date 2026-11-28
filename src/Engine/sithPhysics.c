@@ -174,12 +174,8 @@ void sithPhysics_UpdateThing(SithThing *pThing, flex_t secDeltaTime)
     }
 
 #ifdef FIXED_TIMESTEP_PHYS
-    // Added (2026-11-08): the air and water physics scale a player's acceleration in place
-    // (x0.3 in the air, x0.6 in water), once per frame in JK.EXE, where the controls set it
-    // again every frame. With fixed steps the controls still set it once per frame, but the
-    // physics run several steps in between, so the scaling compounded (0.3, 0.09, 0.027...):
-    // at 150 Hz a player rendering at 60 fps had about half of JK.EXE's air control and swam
-    // slower, depending on their frame rate. Each step now starts from the controls' value.
+    // The air and water physics scale a player's acceleration in place, and the controls
+    // set it once per frame: each fixed step starts again from the controls' value.
     bKeepAcceleration = (pThing->type == SITH_THING_PLAYER) && (NEEDS_STEPPED_PHYS);
     if (bKeepAcceleration)
         rdVector_Copy3(&keptAcceleration, &pThing->physicsParams.acceleration);
@@ -222,7 +218,7 @@ void sithPhysics_UpdateThing(SithThing *pThing, flex_t secDeltaTime)
 
 #ifdef FIXED_TIMESTEP_PHYS
     if (bKeepAcceleration)
-        rdVector_Copy3(&pThing->physicsParams.acceleration, &keptAcceleration); // Added: see above
+        rdVector_Copy3(&pThing->physicsParams.acceleration, &keptAcceleration);
 #endif
 }
 
